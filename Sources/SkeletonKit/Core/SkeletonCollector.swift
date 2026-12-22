@@ -71,10 +71,10 @@ struct SkeletonCollector {
         case let effect as UIVisualEffectView:
             return [effect.contentView]
         case let table as UITableView:
-            return table.subviews.filter {
-                $0 is UITableViewCell || $0 is UITableViewHeaderFooterView
-                    || $0 === table.tableHeaderView || $0 === table.tableFooterView
-                    || ($0 === table.backgroundView && hasContent($0))
+            return table.subviews.flatMap { subview -> [UIView] in
+                if isTableContent(subview, of: table) { return [subview] }
+                // UIKit puts the rows of an inset grouped table into a wrapper view.
+                return subview.subviews.filter { isTableContent($0, of: table) }
             }
         case let collection as UICollectionView:
             return collection.subviews.filter {
@@ -83,6 +83,12 @@ struct SkeletonCollector {
         default:
             return view.subviews
         }
+    }
+
+    private static func isTableContent(_ view: UIView, of table: UITableView) -> Bool {
+        view is UITableViewCell || view is UITableViewHeaderFooterView
+            || view === table.tableHeaderView || view === table.tableFooterView
+            || (view === table.backgroundView && hasContent(view))
     }
 
     /// `false` for a plain colored view, which is a background and not a block.
