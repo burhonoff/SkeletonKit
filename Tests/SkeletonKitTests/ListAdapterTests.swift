@@ -4,8 +4,8 @@ import XCTest
 
 @MainActor
 final class ListAdapterTests: SkeletonTestCase {
-    private func makeTable(source: ListSource?) -> UITableView {
-        let table = UITableView(frame: CGRect(x: 0, y: 0, width: 320, height: 400))
+    private func makeTable(source: ListSource?, style: UITableView.Style = .plain) -> UITableView {
+        let table = UITableView(frame: CGRect(x: 0, y: 0, width: 320, height: 400), style: style)
         table.dataSource = source
         table.delegate = source
         container.addSubview(table)
@@ -25,6 +25,23 @@ final class ListAdapterTests: SkeletonTestCase {
         XCTAssertTrue(table.dataSource === source)
         XCTAssertTrue(table.delegate === source)
         XCTAssertEqual(table.numberOfRows(inSection: 0), 1)
+    }
+
+    /// UIKit puts the cells of an inset grouped table into a wrapper view.
+    func testEveryTableStyleGetsOneBlockPerRow() throws {
+        for style in [UITableView.Style.plain, .grouped, .insetGrouped] {
+            let table = makeTable(source: nil, style: style)
+            table.showSkeleton(cell: TestTableCell.self, count: 3)
+            let cell = try XCTUnwrap(table.cellForRow(at: IndexPath(row: 0, section: 0)) as? TestTableCell)
+            XCTAssertEqual(cell.title.alpha, 0, "style \(style.rawValue)")
+            XCTAssertFalse(maskBounds(of: table).isNull, "style \(style.rawValue)")
+            let blocks = SkeletonCollector(effectiveAlpha: { _ in 1 }).collect(in: table)
+            XCTAssertEqual(blocks.count, 3, "style \(style.rawValue)")
+
+            table.hideSkeleton(animated: false)
+            XCTAssertEqual(cell.title.alpha, 1, "style \(style.rawValue)")
+            table.removeFromSuperview()
+        }
     }
 
     func testEmptySelfSizingCellsKeepTextHeight() throws {
