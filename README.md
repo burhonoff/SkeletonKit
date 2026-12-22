@@ -118,3 +118,7 @@ Skeleton.appearance.animation = .custom(BlinkAnimator())
 ```bash
 xcodebuild test -scheme SkeletonKit -destination 'platform=iOS Simulator,name=<имя симулятора>'
 ```
+
+## Лицензия
+
+MIT, см. [LICENSE](LICENSE).
