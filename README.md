@@ -1,0 +1,120 @@
+# SkeletonKit
+
+Skeleton-загрузка для UIKit одной строкой. Библиотека обходит subviews, берёт их реальные размеры и показывает на их месте анимированные блоки. Вёрстку менять не нужно.
+
+- iOS 13+, Swift 5.9+ (Xcode 27 собирает приложения с минимальной версией не ниже iOS 15)
+- только UIKit, без зависимостей
+- без method swizzling и приватных API
+
+## Установка
+
+Swift Package Manager, `Package.swift`:
+
+```swift
+dependencies: [
+    .package(url: "https://github.com/burhonoff/SkeletonKit.git", from: "1.0.0")
+]
+```
+
+Или в Xcode: **File → Add Package Dependencies…**. Локальную папку можно добавить там же через **Add Local…**.
+
+## Быстрый старт
+
+```swift
+import SkeletonKit
+
+cardView.showSkeleton()
+
+api.load { profile in
+    cardView.configure(with: profile)
+    cardView.hideSkeleton(animated: true)
+}
+```
+
+Список:
+
+```swift
+tableView.showSkeleton(cell: UserCell.self, count: 8)
+
+api.loadUsers { users in
+    self.users = users
+    tableView.hideSkeleton()   // вернёт dataSource и delegate и вызовет reloadData()
+}
+```
+
+`UICollectionView` работает так же. Класс ячейки регистрировать для скелетона не нужно.
+
+## Настройка
+
+Отдельная view, до вызова `showSkeleton()`:
+
+```swift
+label.skeleton.lines = 2             // 0 (по умолчанию): по высоте и шрифту
+label.skeleton.lastLineWidth = 0.6   // доля ширины, 0...1
+avatar.skeleton.shape = .circle      // .automatic, .rect, .rounded(CGFloat), .circle
+badge.skeleton.isIgnored = true      // view и её subviews остаются видимыми
+```
+
+Все скелетоны:
+
+```swift
+Skeleton.appearance.baseColor = .systemGray5
+Skeleton.appearance.highlightColor = .systemGray6
+Skeleton.appearance.cornerRadius = 6
+Skeleton.appearance.lineSpacing = 8
+Skeleton.appearance.animation = .shimmer(duration: 1.4) // .pulse(duration:), .none, .custom(...)
+```
+
+`highlightColor` не должен совпадать с фоном под блоками. `systemGray6` по умолчанию равен `secondarySystemBackground` в светлой теме, поэтому для карточек с таким фоном возьмите цвета темнее, например `.systemGray4` и `.systemGray5`.
+
+Настройки читаются в момент `showSkeleton()`. Повторный вызов применит новые значения и пересчитает блоки.
+
+Своя анимация:
+
+```swift
+final class BlinkAnimator: SkeletonAnimator {
+    func start(on layer: CAGradientLayer, isRightToLeft: Bool) {
+        let animation = CABasicAnimation(keyPath: "opacity")
+        animation.fromValue = 1
+        animation.toValue = 0
+        animation.duration = 0.5
+        animation.autoreverses = true
+        animation.repeatCount = .infinity
+        layer.add(animation, forKey: "blink")
+    }
+
+    func stop(on layer: CAGradientLayer) {
+        layer.removeAnimation(forKey: "blink")
+    }
+}
+
+Skeleton.appearance.animation = .custom(BlinkAnimator())
+```
+
+## Как это работает
+
+- Найденные элементы получают `alpha = 0`. Фон контейнеров остаётся видимым.
+- В пустые `UILabel` на время показа подставляются неразрывные пробелы: иначе высота label равна нулю и строки накладываются друг на друга.
+- При скрытии возвращаются исходные значения. Если приложение само изменило `alpha`, `text`, `dataSource` или `delegate` во время показа, его значение сохраняется.
+- Если скелетон показан на одиночном label или картинке, overlay добавляется в её superview.
+- Если у вложенной view есть свой скелетон, внешний её не трогает. Каждый скрывается отдельно.
+
+## Ограничения
+
+- **Обновления списка во время показа.** `insertRows`, `performBatchUpdates` и `apply(_:)` у diffable data source приведут к ошибке несовпадения числа строк. Сначала вызовите `hideSkeleton()`.
+- **Размеры ячеек из delegate.** `heightForRowAt` и `sizeForItemAt` во время показа не вызываются. Используйте self-sizing, `rowHeight` или `itemSize`.
+- **Одна секция.** Списки показывают плейсхолдеры в одной секции, заголовки секций пустые.
+- **Поиск содержимого.** View с собственным `draw(_:)` или sublayers без `backgroundColor` не распознаётся и остаётся видимой. `UISwitch`, `UISlider` и другие составные системные контролы могут дать неточные блоки. Задайте им `isHidden` или `isIgnored`.
+- **Изменения вёрстки во время показа.** Блоки пересчитываются при изменении размеров корневой view, повороте, Dynamic Type и прокрутке корневого списка. Если меняется только внутренняя вёрстка или прокручивается вложенный scroll view, вызовите `showSkeleton()` ещё раз.
+- **`alpha = 0`, заданная приложением во время показа,** неотличима от значения библиотеки и будет сброшена. Используйте `isHidden`.
+- Не поддерживаются SwiftUI, ячейки из xib и storyboard, Objective-C.
+
+## Пример
+
+Откройте `Example/SkeletonKitExample.xcodeproj`: карточка профиля и таблица, загрузка имитируется задержкой 2 секунды. Проект создан XcodeGen из `Example/project.yml`.
+
+## Тесты
+
+```bash
+xcodebuild test -scheme SkeletonKit -destination 'platform=iOS Simulator,name=<имя симулятора>'
+```

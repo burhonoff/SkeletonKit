@@ -1,0 +1,162 @@
+import UIKit
+
+/// Finds the views that become skeleton blocks.
+@MainActor
+struct SkeletonCollector {
+    struct Match {
+        let view: UIView
+        let leaf: SkeletonLeaf
+    }
+
+    /// Alpha the view has without the skeleton. The session itself sets leaves to alpha 0,
+    /// and they must still be found on the next pass.
+    var effectiveAlpha: (UIView) -> CGFloat = { $0.alpha }
+
+    /// The root's own `isHidden` and `alpha` are not checked: it may be revealed later.
+    func collect(in root: UIView) -> [Match] {
+        guard !isIgnored(root) else { return [] }
+        return visit(root, root: root, clip: nil)
+    }
+
+    static func isLeaf(_ view: UIView) -> Bool {
+        switch view {
+        case is UILabel, is UIImageView, is UIButton, is UITextField, is UITextView:
+            return true
+        case is UIScrollView:
+            // A list that has no cells yet is still a container.
+            return false
+        default:
+            let hasSubviews = view.subviews.contains { !($0 is SkeletonOverlayView) }
+            return !hasSubviews && hasVisibleBackground(view)
+        }
+    }
+
+    // MARK: - Private
+
+    private func visit(_ view: UIView, root: UIView, clip: CGRect?) -> [Match] {
+        if Self.isLeaf(view) {
+            return [Match(view: view, leaf: makeLeaf(view, root: root, clip: clip))]
+        }
+        let childClip = view !== root && view.clipsToBounds
+            ? intersect(clip, view.convert(view.bounds, to: root))
+            : clip
+        return Self.children(of: view)
+            .filter(shouldVisit)
+            .flatMap { visit($0, root: root, clip: childClip) }
+    }
+
+    /// A view with its own active skeleton takes care of itself.
+    private func shouldVisit(_ view: UIView) -> Bool {
+        !(view is SkeletonOverlayView)
+            && !view.isHidden
+            && effectiveAlpha(view) > 0
+            && !isIgnored(view)
+            && !view.isSkeletonActive
+    }
+
+    private func isIgnored(_ view: UIView) -> Bool {
+        view.storedSkeletonOptions?.isIgnored ?? false
+    }
+
+    /// Skips service views of UIKit containers (separators, cell backgrounds, scroll indicators),
+    /// which would otherwise look like content.
+    private static func children(of view: UIView) -> [UIView] {
+        switch view {
+        case let cell as UITableViewCell:
+            return [cell.contentView] + [cell.accessoryView].compactMap { $0 }
+        case let cell as UICollectionViewCell:
+            return [cell.contentView]
+        case let header as UITableViewHeaderFooterView:
+            return [header.contentView]
+        case let effect as UIVisualEffectView:
+            return [effect.contentView]
+        case let table as UITableView:
+            return table.subviews.filter {
+                $0 is UITableViewCell || $0 is UITableViewHeaderFooterView
+                    || $0 === table.tableHeaderView || $0 === table.tableFooterView
+                    || ($0 === table.backgroundView && hasContent($0))
+            }
+        case let collection as UICollectionView:
+            return collection.subviews.filter {
+                $0 is UICollectionReusableView || ($0 === collection.backgroundView && hasContent($0))
+            }
+        default:
+            return view.subviews
+        }
+    }
+
+    /// `false` for a plain colored view, which is a background and not a block.
+    private static func hasContent(_ view: UIView) -> Bool {
+        type(of: view) != UIView.self || !view.subviews.isEmpty
+    }
+
+    private static func hasVisibleBackground(_ view: UIView) -> Bool {
+        guard let color = view.backgroundColor else { return false }
+        return color.resolvedColor(with: view.traitCollection).cgColor.alpha > 0
+    }
+
+    private func intersect(_ clip: CGRect?, _ rect: CGRect) -> CGRect {
+        guard let clip else { return rect }
+        let result = clip.intersection(rect)
+        return result.isNull ? .zero : result
+    }
+
+    private func makeLeaf(_ view: UIView, root: UIView, clip: CGRect?) -> SkeletonLeaf {
+        let options = view.storedSkeletonOptions
+        return SkeletonLeaf(
+            frame: view.convert(contentRect(of: view), to: root),
+            content: content(of: view, options: options),
+            shape: options?.shape ?? .automatic,
+            ownCornerRadius: view.layer.cornerRadius,
+            clip: clip
+        )
+    }
+
+    private func contentRect(of view: UIView) -> CGRect {
+        guard let textView = view as? UITextView else { return view.bounds }
+        let inset = textView.textContainerInset
+        let padding = textView.textContainer.lineFragmentPadding
+        let rect = textView.bounds.inset(by: UIEdgeInsets(
+            top: inset.top, left: inset.left + padding, bottom: inset.bottom, right: inset.right + padding
+        ))
+        return rect.isNull ? textView.bounds : rect
+    }
+
+    private func content(of view: UIView, options: SkeletonOptions?) -> SkeletonLeaf.Content {
+        switch view {
+        case let label as UILabel:
+            return .text(TextMetrics(
+                lineHeight: label.font.lineHeight,
+                requestedLines: max(0, options?.lines ?? 0),
+                maximumLines: label.numberOfLines,
+                lastLineWidth: options?.lastLineWidth,
+                horizontal: horizontalAlignment(label.textAlignment, in: label),
+                vertical: .center
+            ))
+        case let textView as UITextView:
+            let font = textView.font ?? .preferredFont(forTextStyle: .body)
+            return .text(TextMetrics(
+                lineHeight: font.lineHeight,
+                requestedLines: max(0, options?.lines ?? 0),
+                maximumLines: textView.textContainer.maximumNumberOfLines,
+                lastLineWidth: options?.lastLineWidth,
+                horizontal: horizontalAlignment(textView.textAlignment, in: textView),
+                vertical: .top
+            ))
+        default:
+            return .block
+        }
+    }
+
+    private func horizontalAlignment(
+        _ alignment: NSTextAlignment,
+        in view: UIView
+    ) -> TextMetrics.HorizontalAlignment {
+        switch alignment {
+        case .left: return .left
+        case .center: return .center
+        case .right: return .right
+        default: return view.effectiveUserInterfaceLayoutDirection == .rightToLeft ? .right : .left
+        }
+    }
+}
