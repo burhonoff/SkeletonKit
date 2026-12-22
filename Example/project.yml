@@ -1,0 +1,33 @@
+name: SkeletonKitExample
+options:
+  bundleIdPrefix: dev.skeletonkit
+  deploymentTarget:
+    iOS: "15.0"
+packages:
+  SkeletonKit:
+    path: ..
+targets:
+  SkeletonKitExample:
+    type: application
+    platform: iOS
+    sources: [Sources]
+    dependencies:
+      - package: SkeletonKit
+    settings:
+      base:
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+    info:
+      path: Info.plist
+      properties:
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Default
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).SceneDelegate
