@@ -43,7 +43,7 @@ final class SkeletonOverlayView: UIView {
                 cornerHeight: figure.cornerRadius
             )
         }
-        withoutImplicitAnimations {
+        CATransaction.withoutImplicitAnimations {
             gradientLayer.frame = bounds
             maskLayer.frame = gradientLayer.bounds
             maskLayer.path = path
@@ -125,8 +125,7 @@ final class SkeletonOverlayView: UIView {
     // MARK: - Private
 
     private func configureLayers() {
-        gradientLayer.startPoint = CGPoint(x: 0, y: 0.5)
-        gradientLayer.endPoint = CGPoint(x: 1, y: 0.5)
+        gradientLayer.setAxis(.horizontal)
         gradientLayer.locations = ShimmerAnimator.before
         gradientLayer.mask = maskLayer
         layer.addSublayer(gradientLayer)
@@ -158,13 +157,6 @@ final class SkeletonOverlayView: UIView {
     private func updateLayerColors() {
         let base = baseColor.resolvedColor(with: traitCollection).cgColor
         let highlight = highlightColor.resolvedColor(with: traitCollection).cgColor
-        withoutImplicitAnimations { gradientLayer.colors = [base, highlight, base] }
-    }
-
-    private func withoutImplicitAnimations(_ changes: () -> Void) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        changes()
-        CATransaction.commit()
+        CATransaction.withoutImplicitAnimations { gradientLayer.colors = [base, highlight, base] }
     }
 }
