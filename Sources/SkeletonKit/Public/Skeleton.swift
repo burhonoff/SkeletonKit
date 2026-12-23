@@ -23,13 +23,27 @@ public enum Skeleton {
 
     /// Animation of skeleton blocks.
     public enum Animation {
-        /// A highlight that moves in reading direction. `duration` is one pass, in seconds.
-        case shimmer(duration: TimeInterval)
+        /// A moving highlight. `duration` is one pass, in seconds.
+        case shimmer(duration: TimeInterval, direction: ShimmerDirection = .leadingToTrailing)
         /// Fading out and back in. `duration` is one full cycle, in seconds.
         case pulse(duration: TimeInterval)
         /// Static blocks.
         case none
         /// Your own animation.
         case custom(SkeletonAnimator)
+    }
+
+    /// Direction in which the shimmer highlight moves.
+    public enum ShimmerDirection: Sendable {
+        /// Reading direction: left to right, or right to left in right-to-left layouts.
+        case leadingToTrailing
+        case leftToRight
+        case rightToLeft
+        case topToBottom
+        case bottomToTop
+        case topLeftToBottomRight
+        case topRightToBottomLeft
+        case bottomLeftToTopRight
+        case bottomRightToTopLeft
     }
 }

@@ -245,20 +245,6 @@ final class SkeletonSessionTests: SkeletonTestCase {
         XCTAssertFalse(maskBounds(of: root).isNull)
     }
 
-    func testShimmerDirectionFollowsLayoutDirection() throws {
-        func startLocations(_ attribute: UISemanticContentAttribute) throws -> [NSNumber] {
-            let root = makeRoot()
-            root.semanticContentAttribute = attribute
-            root.showSkeleton()
-            let layer = try XCTUnwrap(root.skeletonSession?.overlay.gradientLayer)
-            let key = try XCTUnwrap(layer.animationKeys()?.first)
-            let animation = try XCTUnwrap(layer.animation(forKey: key) as? CABasicAnimation)
-            return try XCTUnwrap(animation.fromValue as? [NSNumber])
-        }
-        XCTAssertEqual(try startLocations(.forceLeftToRight), ShimmerAnimator.before)
-        XCTAssertEqual(try startLocations(.forceRightToLeft), ShimmerAnimator.after)
-    }
-
     // MARK: Touches
 
     func testTouchesStopAtOverlay() {

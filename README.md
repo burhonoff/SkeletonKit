@@ -12,7 +12,7 @@ Swift Package Manager, `Package.swift`:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/burhonoff/SkeletonKit.git", from: "1.0.0")
+    .package(url: "https://github.com/burhonoff/SkeletonKit.git", from: "2.0.0")
 ]
 ```
 
@@ -65,6 +65,16 @@ Skeleton.appearance.lineSpacing = 8
 Skeleton.appearance.animation = .shimmer(duration: 1.4) // .pulse(duration:), .none, .custom(...)
 ```
 
+Направление блика:
+
+```swift
+Skeleton.appearance.animation = .shimmer(duration: 1.4, direction: .topToBottom)
+```
+
+- `.leadingToTrailing` (по умолчанию): по направлению чтения, в RTL справа налево
+- `.leftToRight`, `.rightToLeft`, `.topToBottom`, `.bottomToTop`: не зависят от RTL
+- `.topLeftToBottomRight`, `.topRightToBottomLeft`, `.bottomLeftToTopRight`, `.bottomRightToTopLeft`: по диагонали
+
 `highlightColor` не должен совпадать с фоном под блоками. `systemGray6` по умолчанию равен `secondarySystemBackground` в светлой теме, поэтому для карточек с таким фоном возьмите цвета темнее, например `.systemGray4` и `.systemGray5`.
 
 Настройки читаются в момент `showSkeleton()`. Повторный вызов применит новые значения и пересчитает блоки.
@@ -108,6 +118,15 @@ Skeleton.appearance.animation = .custom(BlinkAnimator())
 - **Изменения вёрстки во время показа.** Блоки пересчитываются при изменении размеров корневой view, повороте, Dynamic Type и прокрутке корневого списка. Если меняется только внутренняя вёрстка или прокручивается вложенный scroll view, вызовите `showSkeleton()` ещё раз.
 - **`alpha = 0`, заданная приложением во время показа,** неотличима от значения библиотеки и будет сброшена. Используйте `isHidden`.
 - Не поддерживаются SwiftUI, ячейки из xib и storyboard, Objective-C.
+
+## Переход с 1.x на 2.0.0
+
+В версии 2.0.0 у `Skeleton.Animation.shimmer` появился второй параметр, `direction`. Вызовы `.shimmer(duration:)` менять не нужно. Если вы сами разбираете `Skeleton.Animation` через `switch`, обновите шаблон, иначе код может не собраться:
+
+```swift
+case .shimmer(let duration):                // было
+case .shimmer(let duration, let direction): // стало
+```
 
 ## Пример
 
