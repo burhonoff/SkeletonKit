@@ -72,4 +72,62 @@ final class SkeletonCollectorTests: XCTestCase {
         }
         XCTAssertEqual(metrics.horizontal, .right)
     }
+
+    // MARK: - Container with an explicit shape
+
+    private func makeCard(shape: SkeletonShape) -> UIView {
+        let card = UIView(frame: CGRect(x: 10, y: 20, width: 200, height: 80))
+        card.addSubview(UILabel(frame: frame))
+        card.addSubview(UIImageView(frame: frame))
+        card.skeleton.shape = shape
+        return card
+    }
+
+    func testNestedContainerWithExplicitShapeIsOneBlock() {
+        let shapes: [SkeletonShape] = [.rect, .rounded(16), .circle]
+        for shape in shapes {
+            let root = UIView()
+            let card = makeCard(shape: shape)
+            let label = UILabel(frame: frame)
+            root.addSubview(card)
+            root.addSubview(label)
+
+            let matches = SkeletonCollector().collect(in: root)
+
+            XCTAssertEqual(matches.map(\.view), [card, label])
+            XCTAssertEqual(matches.first?.leaf.frame, card.frame)
+            XCTAssertEqual(matches.first?.leaf.content, .block)
+            XCTAssertEqual(matches.first?.leaf.shape, shape)
+        }
+    }
+
+    func testRootContainerWithExplicitShapeIsOneBlock() {
+        let card = makeCard(shape: .rounded(16))
+        XCTAssertEqual(collect(card), [card])
+    }
+
+    func testContainerWithAutomaticShapeIsStillTraversed() {
+        let card = makeCard(shape: .automatic)
+        XCTAssertEqual(collect(card), card.subviews)
+    }
+
+    func testScrollViewWithExplicitShapeStaysContainer() {
+        let scrollView = UIScrollView(frame: CGRect(x: 0, y: 0, width: 200, height: 200))
+        scrollView.skeleton.shape = .rounded(16)
+        let label = UILabel(frame: frame)
+        scrollView.addSubview(label)
+        XCTAssertTrue(collect(scrollView).contains(label))
+        XCTAssertFalse(SkeletonCollector.isLeaf(scrollView))
+        XCTAssertFalse(SkeletonCollector.isLeaf(UITableView().withShape(.rounded(16))))
+        XCTAssertFalse(SkeletonCollector.isLeaf(
+            UICollectionView(frame: .zero, collectionViewLayout: UICollectionViewFlowLayout()).withShape(.rounded(16))
+        ))
+    }
+}
+
+private extension UIView {
+    func withShape(_ shape: SkeletonShape) -> Self {
+        skeleton.shape = shape
+        return self
+    }
 }
