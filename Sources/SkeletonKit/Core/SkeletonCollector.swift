@@ -25,6 +25,8 @@ struct SkeletonCollector {
         case is UIScrollView:
             // A list that has no cells yet is still a container.
             return false
+        case _ where hasExplicitShape(view):
+            return true
         default:
             let hasSubviews = view.subviews.contains { !($0 is SkeletonOverlayView) }
             return !hasSubviews && hasVisibleBackground(view)
@@ -32,6 +34,11 @@ struct SkeletonCollector {
     }
 
     // MARK: - Private
+
+    /// A shape set by the app makes one block of the whole view, whatever is inside it.
+    private static func hasExplicitShape(_ view: UIView) -> Bool {
+        (view.storedSkeletonOptions?.shape ?? .automatic) != .automatic
+    }
 
     private func visit(_ view: UIView, root: UIView, clip: CGRect?) -> [Match] {
         if Self.isLeaf(view) {

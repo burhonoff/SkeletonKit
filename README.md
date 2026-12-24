@@ -12,7 +12,7 @@ Swift Package Manager, `Package.swift`:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/burhonoff/SkeletonKit.git", from: "2.0.0")
+    .package(url: "https://github.com/burhonoff/SkeletonKit.git", from: "2.1.0")
 ]
 ```
 
@@ -54,6 +54,14 @@ label.skeleton.lastLineWidth = 0.6   // доля ширины, 0...1
 avatar.skeleton.shape = .circle      // .automatic, .rect, .rounded(CGFloat), .circle
 badge.skeleton.isIgnored = true      // view и её subviews остаются видимыми
 ```
+
+Карточка одним блоком. Если задать форму контейнеру, он закроется целиком, а блоков для вложенных view не будет:
+
+```swift
+cardView.skeleton.shape = .rounded(16)
+```
+
+С `.automatic` (по умолчанию) контейнер обходится как обычно. Scroll view, таблицы и коллекции всегда остаются контейнерами.
 
 Все скелетоны:
 
@@ -114,7 +122,7 @@ Skeleton.appearance.animation = .custom(BlinkAnimator())
 - **Обновления списка во время показа.** `insertRows`, `performBatchUpdates` и `apply(_:)` у diffable data source приведут к ошибке несовпадения числа строк. Сначала вызовите `hideSkeleton()`.
 - **Размеры ячеек из delegate.** `heightForRowAt` и `sizeForItemAt` во время показа не вызываются. Используйте self-sizing, `rowHeight` или `itemSize`.
 - **Одна секция.** Списки показывают плейсхолдеры в одной секции, заголовки секций пустые.
-- **Поиск содержимого.** View с собственным `draw(_:)` или sublayers без `backgroundColor` не распознаётся и остаётся видимой. `UISwitch`, `UISlider` и другие составные системные контролы могут дать неточные блоки. Задайте им `isHidden` или `isIgnored`.
+- **Поиск содержимого.** View с собственным `draw(_:)` или sublayers без `backgroundColor` не распознаётся и остаётся видимой. Задайте ей `skeleton.shape`. `UISwitch`, `UISlider` и другие составные системные контролы могут дать неточные блоки. Задайте им `isHidden` или `isIgnored`.
 - **Изменения вёрстки во время показа.** Блоки пересчитываются при изменении размеров корневой view, повороте, Dynamic Type и прокрутке корневого списка. Если меняется только внутренняя вёрстка или прокручивается вложенный scroll view, вызовите `showSkeleton()` ещё раз.
 - **`alpha = 0`, заданная приложением во время показа,** неотличима от значения библиотеки и будет сброшена. Используйте `isHidden`.
 - Не поддерживаются SwiftUI, ячейки из xib и storyboard, Objective-C.

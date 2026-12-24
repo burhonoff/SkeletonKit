@@ -90,6 +90,33 @@ final class SkeletonSessionTests: SkeletonTestCase {
         XCTAssertTrue(overlays(in: root).isEmpty)
     }
 
+    func testCardWithExplicitShapeInStackShownBeforeLayout() {
+        let cards = [UIView(), UIView()]
+        let labels = cards.map { card -> UILabel in
+            card.skeleton.shape = .rounded(16)
+            return makeLabel("A", frame: labelFrame, in: card)
+        }
+        let stack = UIStackView(arrangedSubviews: cards)
+        stack.distribution = .fillEqually
+        cards.forEach { $0.showSkeleton() }
+
+        stack.frame = CGRect(x: 0, y: 0, width: 300, height: 80)
+        container.addSubview(stack)
+        container.layoutIfNeeded()
+
+        XCTAssertEqual(stack.arrangedSubviews, cards)
+        XCTAssertEqual(overlays(in: stack).map(\.frame), cards.map(\.frame))
+        for card in cards {
+            XCTAssertEqual(card.alpha, 0)
+            XCTAssertEqual(maskBounds(of: card), CGRect(x: 0, y: 0, width: 150, height: 80))
+        }
+
+        cards.forEach { $0.hideSkeleton(animated: false) }
+        XCTAssertEqual(cards.map(\.alpha), [1, 1])
+        XCTAssertEqual(labels.map(\.alpha), [1, 1])
+        XCTAssertTrue(overlays(in: stack).isEmpty)
+    }
+
     func testLeafRootShownBeforeEnteringHierarchy() {
         let label = UILabel(frame: labelFrame)
         label.text = "A"

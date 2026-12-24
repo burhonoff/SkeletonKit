@@ -24,6 +24,9 @@ public final class SkeletonOptions {
     public var lastLineWidth: CGFloat?
 
     /// Shape of the block.
+    ///
+    /// Any value except `.automatic` turns a container into one block of this shape; its subviews
+    /// get no blocks of their own. Scroll views, tables and collections always stay containers.
     public var shape: SkeletonShape = .automatic
 
     /// Excludes the view and all its subviews: they stay visible and get no blocks.
