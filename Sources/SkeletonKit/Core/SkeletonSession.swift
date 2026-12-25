@@ -7,7 +7,7 @@ final class SkeletonSession {
     /// Replaceable in tests: the system setting cannot be changed from code.
     static var isReduceMotionEnabled: () -> Bool = { UIAccessibility.isReduceMotionEnabled }
 
-    static let fadeInKey = "SkeletonKit.fadeIn"
+    static let fadeKey = "SkeletonKit.fade"
 
     let overlay: SkeletonOverlayView
     private weak var root: UIView?
@@ -69,13 +69,16 @@ final class SkeletonSession {
     func finish(animated: Bool) {
         overlay.session = nil
         observations = []
-        cancelFadeIn()
+        cancelFade()
+        let isInsideRoot = isOverlayInsideRoot
         UIView.performWithoutAnimation {
             state.restoreAll()
             listAdapter?.uninstall()
         }
         listAdapter = nil
-        overlay.dismiss(animated: animated)
+        if animated { fadeOut() }
+        // Inside the root the transition already shows the blocks fading.
+        overlay.dismiss(animated: animated && !isInsideRoot)
         if !animated { stopAnimation() }
         refreshAncestors()
         UIAccessibility.post(notification: .layoutChanged, argument: nil)
@@ -220,21 +223,43 @@ final class SkeletonSession {
         }
     }
 
-    // MARK: - Fade in
+    // MARK: - Fade
 
     /// Cross-fades from the content to the blocks. Beside a leaf root the overlay is a separate
     /// view, so the two fade towards each other.
     private func fadeIn(from alpha: CGFloat) {
-        guard let root, root.window != nil, UIView.areAnimationsEnabled else { return }
-        if overlay.superview === root || overlay.superview === Self.innerHost(of: root) {
-            let transition = CATransition()
-            transition.type = .fade
-            transition.duration = SkeletonOverlayView.fadeDuration
-            root.layer.add(transition, forKey: kCATransition)
+        guard let root, canFade else { return }
+        if isOverlayInsideRoot {
+            addTransition(to: root.layer)
         } else {
             addOpacityAnimation(to: root.layer, from: alpha, to: 0)
             addOpacityAnimation(to: overlay.layer, from: 0, to: 1)
         }
+    }
+
+    /// Cross-fades from the blocks to the restored content as a whole: content that no block
+    /// covered would otherwise pop in at once. Call it before the overlay is removed.
+    private func fadeOut() {
+        guard let root, canFade else { return }
+        if isOverlayInsideRoot {
+            addTransition(to: root.layer)
+        } else {
+            addOpacityAnimation(to: root.layer, from: 0, to: root.alpha)
+        }
+    }
+
+    private var canFade: Bool { root?.window != nil && UIView.areAnimationsEnabled }
+
+    private var isOverlayInsideRoot: Bool {
+        guard let root, let host = overlay.superview else { return false }
+        return host === root || host === Self.innerHost(of: root)
+    }
+
+    private func addTransition(to layer: CALayer) {
+        let transition = CATransition()
+        transition.type = .fade
+        transition.duration = SkeletonOverlayView.fadeDuration
+        layer.add(transition, forKey: kCATransition)
     }
 
     private func addOpacityAnimation(to layer: CALayer, from: CGFloat, to: CGFloat) {
@@ -242,13 +267,13 @@ final class SkeletonSession {
         animation.fromValue = from
         animation.toValue = to
         animation.duration = SkeletonOverlayView.fadeDuration
-        layer.add(animation, forKey: Self.fadeInKey)
+        layer.add(animation, forKey: Self.fadeKey)
     }
 
-    private func cancelFadeIn() {
+    private func cancelFade() {
         root?.layer.removeAnimation(forKey: kCATransition)
-        root?.layer.removeAnimation(forKey: Self.fadeInKey)
-        overlay.layer.removeAnimation(forKey: Self.fadeInKey)
+        root?.layer.removeAnimation(forKey: Self.fadeKey)
+        overlay.layer.removeAnimation(forKey: Self.fadeKey)
     }
 
     // MARK: - Animation
