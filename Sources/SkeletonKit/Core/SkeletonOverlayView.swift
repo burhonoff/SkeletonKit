@@ -4,10 +4,12 @@ import UIKit
 /// represents the loading state for VoiceOver and reports environment changes to the session.
 @MainActor
 final class SkeletonOverlayView: UIView {
-    private static let fadeDuration: TimeInterval = 0.25
+    static let fadeDuration: TimeInterval = 0.25
 
     /// `nil` once the overlay is being dismissed.
     weak var session: SkeletonSession?
+    /// The overlay is fading out and removes itself when done.
+    private(set) var isDismissing = false
     /// The view this overlay covers.
     private(set) weak var target: UIView?
 
@@ -65,6 +67,7 @@ final class SkeletonOverlayView: UIView {
             removeFromSuperview()
             return
         }
+        isDismissing = true
         UIView.animate(
             withDuration: Self.fadeDuration,
             delay: 0,

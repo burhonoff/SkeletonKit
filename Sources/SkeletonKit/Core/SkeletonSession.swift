@@ -7,6 +7,8 @@ final class SkeletonSession {
     /// Replaceable in tests: the system setting cannot be changed from code.
     static var isReduceMotionEnabled: () -> Bool = { UIAccessibility.isReduceMotionEnabled }
 
+    static let fadeInKey = "SkeletonKit.fadeIn"
+
     let overlay: SkeletonOverlayView
     private weak var root: UIView?
     private let state = ViewStateStore()
@@ -25,13 +27,18 @@ final class SkeletonSession {
     }
 
     /// The overlay of a leaf root lives in the superview and would outlive the root.
+    /// `hideSkeleton()` releases the session too, so an overlay that is fading out is left alone.
     deinit {
         let overlay = overlay
         if Thread.isMainThread {
-            MainActor.assumeIsolated { overlay.removeFromSuperview() }
+            MainActor.assumeIsolated { Self.removeUnlessDismissing(overlay) }
         } else {
-            DispatchQueue.main.async { overlay.removeFromSuperview() }
+            DispatchQueue.main.async { Self.removeUnlessDismissing(overlay) }
         }
+    }
+
+    private static func removeUnlessDismissing(_ overlay: SkeletonOverlayView) {
+        if !overlay.isDismissing { overlay.removeFromSuperview() }
     }
 
     // MARK: - Lifecycle
@@ -43,15 +50,18 @@ final class SkeletonSession {
         adapter.install()
     }
 
-    func present() {
+    func present(animated: Bool) {
+        let isAppearing = !isPresented
+        let previousAlpha = root?.alpha ?? 1
         appearance = Skeleton.appearance
         overlay.setColors(base: appearance.baseColor, highlight: appearance.highlightColor)
         // An outer skeleton must release the views this one takes over.
         refreshAncestors()
         refresh()
         restartAnimation()
-        guard !isPresented else { return }
+        guard isAppearing else { return }
         isPresented = true
+        if animated { fadeIn(from: previousAlpha) }
         UIAccessibility.post(notification: .announcement, argument: SkeletonOverlayView.loadingText)
     }
 
@@ -59,6 +69,7 @@ final class SkeletonSession {
     func finish(animated: Bool) {
         overlay.session = nil
         observations = []
+        cancelFadeIn()
         UIView.performWithoutAnimation {
             state.restoreAll()
             listAdapter?.uninstall()
@@ -207,6 +218,37 @@ final class SkeletonSession {
                 overlay.bottomAnchor.constraint(equalTo: root.bottomAnchor)
             ])
         }
+    }
+
+    // MARK: - Fade in
+
+    /// Cross-fades from the content to the blocks. Beside a leaf root the overlay is a separate
+    /// view, so the two fade towards each other.
+    private func fadeIn(from alpha: CGFloat) {
+        guard let root, root.window != nil, UIView.areAnimationsEnabled else { return }
+        if overlay.superview === root || overlay.superview === Self.innerHost(of: root) {
+            let transition = CATransition()
+            transition.type = .fade
+            transition.duration = SkeletonOverlayView.fadeDuration
+            root.layer.add(transition, forKey: kCATransition)
+        } else {
+            addOpacityAnimation(to: root.layer, from: alpha, to: 0)
+            addOpacityAnimation(to: overlay.layer, from: 0, to: 1)
+        }
+    }
+
+    private func addOpacityAnimation(to layer: CALayer, from: CGFloat, to: CGFloat) {
+        let animation = CABasicAnimation(keyPath: #keyPath(CALayer.opacity))
+        animation.fromValue = from
+        animation.toValue = to
+        animation.duration = SkeletonOverlayView.fadeDuration
+        layer.add(animation, forKey: Self.fadeInKey)
+    }
+
+    private func cancelFadeIn() {
+        root?.layer.removeAnimation(forKey: kCATransition)
+        root?.layer.removeAnimation(forKey: Self.fadeInKey)
+        overlay.layer.removeAnimation(forKey: Self.fadeInKey)
     }
 
     // MARK: - Animation

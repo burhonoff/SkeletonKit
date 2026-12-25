@@ -16,8 +16,9 @@ public extension UIView {
     /// Hides the content and shows animated placeholder blocks in its place.
     ///
     /// Calling it again recalculates the blocks and applies the current `Skeleton.appearance`.
-    func showSkeleton() {
-        activateSkeletonSession().present()
+    /// - Parameter animated: Cross-fades from the content to the blocks when `true`.
+    func showSkeleton(animated: Bool = true) {
+        activateSkeletonSession().present(animated: animated)
     }
 
     /// Removes the skeleton and restores the content. Does nothing without an active skeleton.
