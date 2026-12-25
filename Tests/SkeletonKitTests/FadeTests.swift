@@ -17,44 +17,56 @@ final class FadeTests: SkeletonTestCase {
         return table
     }
 
-    private func assertFadesOut(in host: UIView, line: UInt = #line, hide: () -> Void) {
-        wait(0.4)
-        hide()
-        wait(0.1)
-        let opacity = overlays(in: host).first?.layer.presentation()?.opacity ?? -1
-        XCTAssertGreaterThan(opacity, 0, line: line)
-        XCTAssertLessThan(opacity, 1, line: line)
-        wait(0.5)
-        XCTAssertTrue(overlays(in: host).isEmpty, line: line)
+    /// The whole list fades, so the overlay itself must be gone at once.
+    private func assertCrossFades(_ list: UIView, line: UInt = #line) {
+        XCTAssertNotNil(list.layer.animation(forKey: kCATransition), line: line)
+        XCTAssertTrue(overlays(in: list).isEmpty, line: line)
     }
 
-    func testTableFadesOutAboveReloadedRows() {
+    func testTableCrossFadesOut() {
         let table = makeTable()
         table.showSkeleton(cell: TestTableCell.self, count: 3)
-        assertFadesOut(in: table) {
-            table.hideSkeleton()
-            table.reloadData()
-            table.layoutIfNeeded()
-            let overlay = table.subviews.firstIndex { $0 is SkeletonOverlayView } ?? -1
-            let cell = table.subviews.lastIndex { $0 is UITableViewCell && !$0.isHidden } ?? .max
-            XCTAssertGreaterThan(overlay, cell)
-        }
+        wait(0.4)
+        table.hideSkeleton()
+        table.reloadData()
+        assertCrossFades(table)
     }
 
-    func testCollectionFadesOut() {
+    func testCollectionCrossFadesOut() {
         let collection = UICollectionView(
             frame: CGRect(x: 0, y: 0, width: 300, height: 100), collectionViewLayout: UICollectionViewFlowLayout()
         )
         collection.dataSource = source
         container.addSubview(collection)
         collection.showSkeleton(cell: TestCollectionCell.self, count: 3)
-        assertFadesOut(in: collection) { collection.hideSkeleton() }
+        wait(0.4)
+        collection.hideSkeleton()
+        assertCrossFades(collection)
     }
 
-    func testLabelFadesOut() {
+    func testContainerCrossFadesOut() {
+        let root = makeRoot()
+        _ = makeLabel("Text", frame: CGRect(x: 0, y: 0, width: 100, height: 20), in: root)
+        root.showSkeleton()
+        wait(0.4)
+        root.hideSkeleton()
+        assertCrossFades(root)
+    }
+
+    func testLabelAndBlocksFadeTowardsEachOther() {
         let label = makeLabel("Text", frame: CGRect(x: 0, y: 0, width: 100, height: 20), in: container)
         label.showSkeleton()
-        assertFadesOut(in: container) { label.hideSkeleton() }
+        wait(0.4)
+        label.hideSkeleton()
+        wait(0.1)
+        for layer in [label.layer, overlays(in: container).first?.layer] {
+            let opacity = layer?.presentation()?.opacity ?? -1
+            XCTAssertGreaterThan(opacity, 0)
+            XCTAssertLessThan(opacity, 1)
+        }
+        wait(0.5)
+        XCTAssertTrue(overlays(in: container).isEmpty)
+        XCTAssertEqual(label.layer.presentation()?.opacity, 1)
     }
 
     func testHideWithoutAnimationRemovesOverlayAtOnce() {
@@ -73,10 +85,10 @@ final class FadeTests: SkeletonTestCase {
         XCTAssertNil(table.layer.animation(forKey: kCATransition))
     }
 
-    func testHideCancelsListFadeIn() {
+    func testHideWithoutAnimationCancelsListFadeIn() {
         let table = makeTable()
         table.showSkeleton(cell: TestTableCell.self, count: 3)
-        table.hideSkeleton()
+        table.hideSkeleton(animated: false)
         XCTAssertNil(table.layer.animation(forKey: kCATransition))
     }
 
@@ -88,8 +100,8 @@ final class FadeTests: SkeletonTestCase {
         let opacity = overlays(in: container).first?.layer.presentation()?.opacity ?? -1
         XCTAssertGreaterThan(opacity, 0)
         XCTAssertLessThan(opacity, 1)
-        label.hideSkeleton()
-        XCTAssertNil(label.layer.animation(forKey: SkeletonSession.fadeInKey))
+        label.hideSkeleton(animated: false)
+        XCTAssertNil(label.layer.animation(forKey: SkeletonSession.fadeKey))
         XCTAssertEqual(label.alpha, 1)
     }
 
