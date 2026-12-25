@@ -12,7 +12,7 @@ Swift Package Manager, `Package.swift`:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/burhonoff/SkeletonKit.git", from: "2.2.1")
+    .package(url: "https://github.com/burhonoff/SkeletonKit.git", from: "2.3.0")
 ]
 ```
 
@@ -43,6 +43,14 @@ api.loadUsers { users in
 ```
 
 `UICollectionView` работает так же. Класс ячейки регистрировать для скелетона не нужно.
+
+Список с секциями: 3 секции, в каждой заголовок и 3 строки.
+
+```swift
+tableView.showSkeleton(sections: 3, header: DateHeader.self, cell: UserCell.self, rows: 3)
+```
+
+`header` можно не указывать. Для таблицы это наследник `UITableViewHeaderFooterView`, для коллекции наследник `UICollectionReusableView`, а вместо `rows` там `items`.
 
 ## Настройка
 
@@ -120,8 +128,8 @@ Skeleton.appearance.animation = .custom(BlinkAnimator())
 ## Ограничения
 
 - **Обновления списка во время показа.** `insertRows`, `performBatchUpdates` и `apply(_:)` у diffable data source приведут к ошибке несовпадения числа строк. Сначала вызовите `hideSkeleton()`.
-- **Размеры ячеек из delegate.** `heightForRowAt` и `sizeForItemAt` во время показа не вызываются. Используйте self-sizing, `rowHeight` или `itemSize`.
-- **Одна секция.** Списки показывают плейсхолдеры в одной секции, заголовки секций пустые.
+- **Размеры из delegate.** `heightForRowAt`, `heightForHeaderInSection`, `sizeForItemAt` и `referenceSizeForHeaderInSection` во время показа не вызываются. Используйте self-sizing, `rowHeight`, `sectionHeaderHeight`, `itemSize` или `headerReferenceSize`.
+- **Секции.** Во всех секциях одинаковое число строк, один класс ячейки и один класс заголовка. Заголовки из `viewForHeaderInSection` и футеры секций не показываются.
 - **Поиск содержимого.** View с собственным `draw(_:)` или sublayers без `backgroundColor` не распознаётся и остаётся видимой. Задайте ей `skeleton.shape`. `UISwitch`, `UISlider` и другие составные системные контролы могут дать неточные блоки. Задайте им `isHidden` или `isIgnored`.
 - **Изменения вёрстки во время показа.** Блоки пересчитываются при изменении размеров корневой view, повороте, Dynamic Type и прокрутке корневого списка. Если меняется только внутренняя вёрстка или прокручивается вложенный scroll view, вызовите `showSkeleton()` ещё раз.
 - **`alpha = 0`, заданная приложением во время показа,** неотличима от значения библиотеки и будет сброшена. Используйте `isHidden`.
