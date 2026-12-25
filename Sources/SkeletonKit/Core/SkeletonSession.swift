@@ -18,6 +18,7 @@ final class SkeletonSession {
     private var observations: [NSKeyValueObservation] = []
     private var isRefreshing = false
     private var isPresented = false
+    private var needsScrollToTop = false
 
     init(root: UIView) {
         self.root = root
@@ -44,6 +45,9 @@ final class SkeletonSession {
     // MARK: - Lifecycle
 
     func installList(_ adapter: ListAdapter) {
+        if !isPresented, let list = root as? UIScrollView {
+            needsScrollToTop = list.window == nil && list.contentOffset == .zero
+        }
         listAdapter?.uninstall()
         adapter.prepareCell = { [weak self] cell in self?.hideContent(of: cell) }
         listAdapter = adapter
@@ -94,6 +98,7 @@ final class SkeletonSession {
 
         mountOverlay(on: root)
         layoutHost()
+        scrollToTopIfNeeded()
         hideContent(of: root, exclusively: true)
         // Placeholder text in empty labels may have moved the views.
         layoutHost()
@@ -132,6 +137,18 @@ final class SkeletonSession {
     private func layoutHost() {
         guard overlay.window != nil else { return }
         overlay.superview?.layoutIfNeeded()
+    }
+
+    /// UIKit applies `contentInset` to the initial offset only if the content is shorter than the
+    /// list. Placeholders may be longer, and the real content would then start scrolled down.
+    private func scrollToTopIfNeeded() {
+        guard needsScrollToTop, let list = root as? UIScrollView, list.window != nil, !list.bounds.isEmpty else {
+            return
+        }
+        needsScrollToTop = false
+        let top = -list.adjustedContentInset.top
+        // A positive offset means that the app has scrolled the list itself.
+        if list.contentOffset.y > top, list.contentOffset.y <= 0 { list.contentOffset.y = top }
     }
 
     private func refreshAncestors() {
