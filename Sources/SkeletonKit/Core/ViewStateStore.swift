@@ -7,6 +7,7 @@ import UIKit
 @MainActor
 final class ViewStateStore {
     private struct Placeholder {
+        weak var label: UILabel?
         let original: String?
         let substitute: String
     }
@@ -14,7 +15,6 @@ final class ViewStateStore {
     private struct LeafRecord {
         weak var view: UIView?
         let alpha: CGFloat
-        let placeholder: Placeholder?
     }
 
     private struct AccessibilityRecord {
@@ -30,6 +30,7 @@ final class ViewStateStore {
     }
 
     private var leaves: [ObjectIdentifier: LeafRecord] = [:]
+    private var placeholders: [ObjectIdentifier: Placeholder] = [:]
     private var accessibility: AccessibilityRecord?
     private var hiddenElements: [ObjectIdentifier: HiddenElementRecord] = [:]
 
@@ -38,24 +39,34 @@ final class ViewStateStore {
         return record.alpha
     }
 
-    /// Hides `views`; previously hidden views that are not in the list are restored.
-    func hideOnly(_ views: [UIView]) {
-        let kept = Set(views.map { ObjectIdentifier($0) })
-        leaves.filter { !kept.contains($0.key) }.values.forEach(restore)
-        leaves = leaves.filter { kept.contains($0.key) }
-        hide(views)
+    /// Hides `views` and fills empty `labels`; anything changed earlier but not listed is restored.
+    func hideOnly(_ views: [UIView], filling labels: [UILabel]) {
+        let keptViews = Set(views.map { ObjectIdentifier($0) })
+        let keptLabels = Set(labels.map { ObjectIdentifier($0) })
+        leaves.filter { !keptViews.contains($0.key) }.values.forEach(restore)
+        leaves = leaves.filter { keptViews.contains($0.key) }
+        placeholders.filter { !keptLabels.contains($0.key) }.values.forEach(restore)
+        placeholders = placeholders.filter { keptLabels.contains($0.key) }
+        hide(views, filling: labels)
     }
 
-    func hide(_ views: [UIView]) {
+    func hide(_ views: [UIView], filling labels: [UILabel]) {
         for view in views {
-            let existing = record(for: view)
-            leaves[ObjectIdentifier(view)] = LeafRecord(
-                view: view,
-                alpha: effectiveAlpha(of: view),
-                placeholder: (view as? UILabel).flatMap { fillIfEmpty($0, existing: existing?.placeholder) }
-            )
+            leaves[ObjectIdentifier(view)] = LeafRecord(view: view, alpha: effectiveAlpha(of: view))
             if view.alpha != 0 { view.alpha = 0 }
         }
+        for label in labels {
+            let id = ObjectIdentifier(label)
+            placeholders[id] = fillIfEmpty(label, existing: placeholders[id])
+        }
+    }
+
+    /// Restores `view` and everything inside it.
+    func release(_ view: UIView) {
+        let id = ObjectIdentifier(view)
+        leaves.removeValue(forKey: id).map(restore)
+        placeholders.removeValue(forKey: id).map(restore)
+        view.subviews.forEach(release)
     }
 
     /// Makes `replacement` the only accessible element inside `container`.
@@ -96,7 +107,7 @@ final class ViewStateStore {
     }
 
     func restoreAll() {
-        hideOnly([])
+        hideOnly([], filling: [])
         restoreAccessibility()
     }
 
@@ -119,17 +130,19 @@ final class ViewStateStore {
     private func restore(_ record: LeafRecord) {
         guard let view = record.view else { return }
         if view.alpha == 0 { view.alpha = record.alpha }
-        if let label = view as? UILabel, let placeholder = record.placeholder, label.text == placeholder.substitute {
-            label.text = placeholder.original
-        }
+    }
+
+    private func restore(_ placeholder: Placeholder) {
+        guard let label = placeholder.label, label.text == placeholder.substitute else { return }
+        label.text = placeholder.original
     }
 
     /// An empty label has no intrinsic height: stacked labels would overlap and self-sizing rows
     /// would collapse. Invisible text makes Auto Layout reserve the space.
     private func fillIfEmpty(_ label: UILabel, existing: Placeholder?) -> Placeholder? {
-        if let existing, label.text == existing.substitute { return existing }
+        if let existing, existing.label === label, label.text == existing.substitute { return existing }
         guard (label.text ?? "").isEmpty else { return nil }
-        let placeholder = Placeholder(original: label.text, substitute: substituteText(for: label))
+        let placeholder = Placeholder(label: label, original: label.text, substitute: substituteText(for: label))
         label.text = placeholder.substitute
         return placeholder
     }

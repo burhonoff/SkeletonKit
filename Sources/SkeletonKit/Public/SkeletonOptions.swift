@@ -30,6 +30,8 @@ public final class SkeletonOptions {
     public var shape: SkeletonShape = .automatic
 
     /// Excludes the view and all its subviews: they stay visible and get no blocks.
+    ///
+    /// They also keep receiving touches, except inside list cells and section headers.
     public var isIgnored = false
 
     init() {}
