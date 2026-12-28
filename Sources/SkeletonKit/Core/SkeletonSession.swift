@@ -65,7 +65,7 @@ final class SkeletonSession {
         overlay.setColors(base: appearance.baseColor, highlight: appearance.highlightColor)
         takeOverFromOuterSession()
         refresh()
-        restartAnimation()
+        startAnimation(restarting: false)
         guard isAppearing else { return }
         isPresented = true
         if animated { fadeIn(from: previousAlpha) }
@@ -113,9 +113,21 @@ final class SkeletonSession {
             lineSpacing: appearance.lineSpacing
         )
         let figures = layout.figures(for: matches.map(\.leaf)).map { figure in
-            SkeletonFigure(rect: overlay.convert(figure.rect, from: root), cornerRadius: figure.cornerRadius)
+            var figure = figure
+            figure.rect = overlayRect(figure.rect, of: root)
+            for index in figure.clips.indices {
+                figure.clips[index].rect = overlayRect(figure.clips[index].rect, of: root)
+            }
+            return figure
         }
         overlay.render(figures)
+    }
+
+    private func overlayRect(_ rect: CGRect, of root: UIView) -> CGRect {
+        if isOverlayInsideRoot { return overlay.convert(rect, from: root) }
+        // Beside the root the overlay has the same size and transform. Converting through the
+        // superview would enlarge the rect if the transform rotates.
+        return rect.offsetBy(dx: -root.bounds.minX, dy: -root.bounds.minY)
     }
 
     @discardableResult
@@ -225,6 +237,13 @@ final class SkeletonSession {
         } else if !isBesideRoot, host.subviews.last !== overlay {
             host.bringSubviewToFront(overlay)
         }
+        if isBesideRoot { followTransform(of: root) }
+    }
+
+    /// Constraints ignore transforms, so the overlay has to repeat the one of its neighbour.
+    private func followTransform(of root: UIView) {
+        guard !CATransform3DEqualToTransform(overlay.layer.transform, root.layer.transform) else { return }
+        CATransaction.withoutImplicitAnimations { overlay.layer.transform = root.layer.transform }
     }
 
     private static func isList(_ view: UIView) -> Bool {
@@ -293,8 +312,12 @@ final class SkeletonSession {
         return host === root || host === Self.innerHost(of: root)
     }
 
+    /// A layer runs one transition at a time, whatever its key. One started by the app already
+    /// covers the change and is kept.
     private func addTransition(to layer: CALayer) {
+        if let running = layer.animation(forKey: kCATransition), !Self.isOwn(running) { return }
         let transition = CATransition()
+        transition.setValue(true, forKey: Self.fadeKey)
         transition.type = .fade
         transition.duration = SkeletonOverlayView.fadeDuration
         layer.add(transition, forKey: kCATransition)
@@ -308,8 +331,14 @@ final class SkeletonSession {
         layer.add(animation, forKey: Self.fadeKey)
     }
 
+    private static func isOwn(_ animation: CAAnimation) -> Bool {
+        animation.value(forKey: fadeKey) as? Bool == true
+    }
+
     private func cancelFade() {
-        root?.layer.removeAnimation(forKey: kCATransition)
+        if let running = root?.layer.animation(forKey: kCATransition), Self.isOwn(running) {
+            root?.layer.removeAnimation(forKey: kCATransition)
+        }
         root?.layer.removeAnimation(forKey: Self.fadeKey)
         overlay.layer.removeAnimation(forKey: Self.fadeKey)
     }
@@ -317,10 +346,16 @@ final class SkeletonSession {
     // MARK: - Animation
 
     func restartAnimation() {
+        startAnimation(restarting: true)
+    }
+
+    private func startAnimation(restarting: Bool) {
         guard let root, !Self.isReduceMotionEnabled() else { return animation.stop() }
-        animation.start(
-            appearance.animation,
-            isRightToLeft: root.effectiveUserInterfaceLayoutDirection == .rightToLeft
-        )
+        let isRightToLeft = root.effectiveUserInterfaceLayoutDirection == .rightToLeft
+        if restarting {
+            animation.start(appearance.animation, isRightToLeft: isRightToLeft)
+        } else {
+            animation.startIfChanged(appearance.animation, isRightToLeft: isRightToLeft)
+        }
     }
 }
