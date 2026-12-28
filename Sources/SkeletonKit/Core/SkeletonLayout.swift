@@ -41,6 +41,8 @@ struct SkeletonFigure: Equatable {
 struct SkeletonLayout {
     static let defaultTextWidth: CGFloat = 120
     static let defaultLastLineWidth: CGFloat = 0.7
+    /// Upper bound for line counts set by the app: `Int.max` is a valid `numberOfLines`.
+    static let maximumLineCount = 100
     private static let minimumLineHeight: CGFloat = 2
 
     var containerWidth: CGFloat
@@ -61,7 +63,7 @@ struct SkeletonLayout {
     }
 
     static func lineCount(height: CGFloat, metrics: TextMetrics) -> Int {
-        if metrics.requestedLines > 0 { return metrics.requestedLines }
+        if metrics.requestedLines > 0 { return min(metrics.requestedLines, maximumLineCount) }
         guard metrics.lineHeight > 0, height.isFinite else { return 1 }
         let fitting = max(1, Int((height / metrics.lineHeight).rounded()))
         return metrics.maximumLines > 0 ? min(fitting, metrics.maximumLines) : fitting
@@ -92,7 +94,7 @@ struct SkeletonLayout {
 
     /// Gives an empty label a usable size; a non-empty dimension is kept.
     private func textFrame(_ frame: CGRect, metrics: TextMetrics) -> CGRect {
-        let fallbackLines = CGFloat(max(1, metrics.requestedLines))
+        let fallbackLines = CGFloat(min(max(1, metrics.requestedLines), Self.maximumLineCount))
         let availableWidth = containerWidth - frame.minX
         let fallbackWidth = availableWidth > 0 ? min(Self.defaultTextWidth, availableWidth) : Self.defaultTextWidth
         let fallbackHeight = fallbackLines * metrics.lineHeight + (fallbackLines - 1) * lineSpacing

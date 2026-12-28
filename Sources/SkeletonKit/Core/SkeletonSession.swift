@@ -31,11 +31,7 @@ final class SkeletonSession {
     /// `hideSkeleton()` releases the session too, so an overlay that is fading out is left alone.
     deinit {
         let overlay = overlay
-        if Thread.isMainThread {
-            MainActor.assumeIsolated { Self.removeUnlessDismissing(overlay) }
-        } else {
-            DispatchQueue.main.async { Self.removeUnlessDismissing(overlay) }
-        }
+        MainThread.run { Self.removeUnlessDismissing(overlay) }
     }
 
     private static func removeUnlessDismissing(_ overlay: SkeletonOverlayView) {
@@ -162,7 +158,7 @@ final class SkeletonSession {
     /// An overlay beside a leaf root is not hidden together with it.
     private func observeVisibility(of root: UIView) -> [NSKeyValueObservation] {
         [root.observe(\.isHidden) { [weak self] _, _ in
-            MainActor.assumeIsolated { self?.syncOverlayVisibility() }
+            MainThread.run { [weak self] in self?.syncOverlayVisibility() }
         }]
     }
 
@@ -173,8 +169,8 @@ final class SkeletonSession {
 
     private func observeScrolling(of root: UIView) -> [NSKeyValueObservation] {
         guard let scrollView = root as? UIScrollView else { return [] }
-        let invalidate: () -> Void = { [weak overlay] in
-            MainActor.assumeIsolated { overlay?.setNeedsLayout() }
+        let invalidate: @Sendable () -> Void = { [weak overlay] in
+            MainThread.run { [weak overlay] in overlay?.setNeedsLayout() }
         }
         return [
             scrollView.observe(\.contentOffset) { _, _ in invalidate() },
