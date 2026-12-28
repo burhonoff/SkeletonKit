@@ -49,6 +49,29 @@ extension Skeleton.ShimmerDirection {
     }
 }
 
+/// Runs one animator at a time on a layer. Isolated to the main actor as a whole, so the session's
+/// `deinit` can hand it over there.
+@MainActor
+final class AnimationRunner {
+    private let layer: CAGradientLayer
+    private var animator: SkeletonAnimator?
+
+    init(layer: CAGradientLayer) {
+        self.layer = layer
+    }
+
+    func start(_ animation: Skeleton.Animation, isRightToLeft: Bool) {
+        stop()
+        animator = animation.makeAnimator()
+        animator?.start(on: layer, isRightToLeft: isRightToLeft)
+    }
+
+    func stop() {
+        animator?.stop(on: layer)
+        animator = nil
+    }
+}
+
 /// Moves the highlight across the layer in the given direction.
 @MainActor
 final class ShimmerAnimator: SkeletonAnimator {
