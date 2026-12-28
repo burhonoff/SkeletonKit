@@ -12,7 +12,7 @@ Swift Package Manager, `Package.swift`:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/burhonoff/SkeletonKit.git", from: "2.3.0")
+    .package(url: "https://github.com/burhonoff/SkeletonKit.git", from: "2.4.0")
 ]
 ```
 
@@ -136,6 +136,10 @@ Skeleton.appearance.animation = .custom(BlinkAnimator())
 - **Ручная раскладка.** Overlay добавляется в корневую view. Если её `layoutSubviews` расставляет все `subviews` подряд, он займёт место среди них. Вызовите `showSkeleton()` у её superview.
 - **`alpha = 0`, заданная приложением во время показа,** неотличима от значения библиотеки и будет сброшена. Используйте `isHidden`.
 - Не поддерживаются SwiftUI, ячейки из xib и storyboard, Objective-C.
+
+## Изменения
+
+Список изменений по версиям — в [CHANGELOG.md](CHANGELOG.md).
 
 ## Переход с 1.x на 2.0.0
 
