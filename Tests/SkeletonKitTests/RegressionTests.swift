@@ -49,6 +49,24 @@ private final class IgnoredButtonCell: UITableViewCell {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 }
 
+private final class PrefixLabel: UILabel {
+    override var text: String? {
+        get { super.text }
+        set { super.text = newValue.map { "ID: " + $0 } }
+    }
+}
+
+/// Gives every subview an equal share of its height.
+private final class ManualColumn: UIView {
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let height = bounds.height / CGFloat(max(1, subviews.count))
+        for (index, view) in subviews.enumerated() {
+            view.frame = CGRect(x: 0, y: CGFloat(index) * height, width: bounds.width, height: height)
+        }
+    }
+}
+
 @MainActor
 final class RegressionTests: SkeletonTestCase {
     private let labelFrame = CGRect(x: 10, y: 10, width: 200, height: 20)
@@ -185,5 +203,95 @@ final class RegressionTests: SkeletonTestCase {
 
         outer.hideSkeleton(animated: false)
         XCTAssertTrue(cards.allSatisfy { $0.subviews.first?.alpha == 1 })
+    }
+
+    // MARK: Drawing
+
+    func testBlockIsCutByRoundedCard() throws {
+        guard #available(iOS 16.0, *) else { throw XCTSkip("Path intersection needs iOS 16") }
+        let root = makeRoot()
+        let card = UIView(frame: CGRect(x: 20, y: 20, width: 200, height: 100))
+        card.clipsToBounds = true
+        card.layer.cornerRadius = 24
+        card.layer.maskedCorners = [.layerMinXMinYCorner]
+        card.addSubview(UIImageView(frame: CGRect(x: 0, y: 0, width: 200, height: 60)))
+        root.addSubview(card)
+        root.showSkeleton()
+        let path = try XCTUnwrap(root.skeletonSession?.overlay.maskLayer.path)
+        XCTAssertFalse(path.contains(CGPoint(x: 24, y: 24)), "rounded corner")
+        XCTAssertTrue(path.contains(CGPoint(x: 216, y: 24)), "square corner")
+        XCTAssertTrue(path.contains(CGPoint(x: 120, y: 50)))
+    }
+
+    func testOverlayFollowsTransformOfLeafRoot() throws {
+        let root = makeRoot()
+        let label = makeLabel("A", frame: CGRect(x: 50, y: 50, width: 100, height: 20), in: root)
+        label.transform = CGAffineTransform(rotationAngle: 0.3).scaledBy(x: 2, y: 2)
+        label.showSkeleton()
+        root.layoutIfNeeded()
+        let overlay = try XCTUnwrap(overlays(in: root).first)
+        XCTAssertEqual(overlay.frame.width, label.frame.width, accuracy: 0.1)
+        XCTAssertEqual(overlay.frame.midY, label.frame.midY, accuracy: 0.1)
+        XCTAssertEqual(maskBounds(of: label).width, 100, accuracy: 0.1)
+    }
+
+    func testScrollIndicatorsAndRefreshControlAreNotBlocks() {
+        let scrollView = UIScrollView(frame: CGRect(x: 0, y: 0, width: 300, height: 300))
+        scrollView.contentSize = CGSize(width: 300, height: 900)
+        scrollView.refreshControl = UIRefreshControl()
+        container.addSubview(scrollView)
+        let label = makeLabel("A", frame: labelFrame, in: scrollView)
+        scrollView.layoutIfNeeded()
+        scrollView.flashScrollIndicators()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        XCTAssertEqual(SkeletonCollector().collect(in: scrollView).map(\.view), [label])
+    }
+
+    /// The way around described in the README.
+    func testSkeletonOnSuperviewLeavesManualLayoutAlone() {
+        let parent = makeRoot()
+        let column = ManualColumn(frame: CGRect(x: 0, y: 0, width: 300, height: 300))
+        let label = makeLabel("A", frame: .zero, in: column)
+        parent.addSubview(column)
+        parent.showSkeleton()
+        container.layoutIfNeeded()
+        XCTAssertEqual(label.frame, column.bounds)
+        XCTAssertEqual(label.alpha, 0)
+    }
+
+    // MARK: Text and animations of the app
+
+    func testLabelThatChangesTextInSetterIsRestored() {
+        let root = makeRoot()
+        let label = PrefixLabel(frame: labelFrame)
+        root.addSubview(label)
+        root.showSkeleton()
+        root.showSkeleton()
+        root.hideSkeleton(animated: false)
+        XCTAssertNil(label.text)
+    }
+
+    func testTransitionOfAppIsKept() throws {
+        let root = makeRoot()
+        root.showSkeleton(animated: false)
+        let transition = CATransition()
+        transition.type = .push
+        root.layer.add(transition, forKey: nil)
+        root.hideSkeleton(animated: false)
+        let running = try XCTUnwrap(root.layer.animation(forKey: kCATransition) as? CATransition)
+        XCTAssertEqual(running.type, .push)
+    }
+
+    func testRepeatedShowDoesNotRestartAnimation() throws {
+        let root = makeRoot()
+        root.showSkeleton()
+        CATransaction.flush()
+        let layer = try XCTUnwrap(root.skeletonSession?.overlay.gradientLayer)
+        let key = try XCTUnwrap(layer.animationKeys()?.first)
+        let start = try XCTUnwrap(layer.animation(forKey: key)).beginTime
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        root.showSkeleton()
+        CATransaction.flush()
+        XCTAssertEqual(try XCTUnwrap(layer.animation(forKey: key)).beginTime, start)
     }
 }

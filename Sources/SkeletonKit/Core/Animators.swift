@@ -55,13 +55,21 @@ extension Skeleton.ShimmerDirection {
 final class AnimationRunner {
     private let layer: CAGradientLayer
     private var animator: SkeletonAnimator?
+    private var current: (animation: Skeleton.Animation, isRightToLeft: Bool)?
 
     init(layer: CAGradientLayer) {
         self.layer = layer
     }
 
+    /// Starts the animation unless it is already running, so that the highlight does not jump.
+    func startIfChanged(_ animation: Skeleton.Animation, isRightToLeft: Bool) {
+        if let current, current.isRightToLeft == isRightToLeft, current.animation.isSame(as: animation) { return }
+        start(animation, isRightToLeft: isRightToLeft)
+    }
+
     func start(_ animation: Skeleton.Animation, isRightToLeft: Bool) {
         stop()
+        current = (animation, isRightToLeft)
         animator = animation.makeAnimator()
         animator?.start(on: layer, isRightToLeft: isRightToLeft)
     }
@@ -69,6 +77,7 @@ final class AnimationRunner {
     func stop() {
         animator?.stop(on: layer)
         animator = nil
+        current = nil
     }
 }
 
@@ -131,6 +140,21 @@ final class PulseAnimator: SkeletonAnimator {
 }
 
 extension Skeleton.Animation {
+    func isSame(as other: Self) -> Bool {
+        switch (self, other) {
+        case let (.shimmer(duration, direction), .shimmer(otherDuration, otherDirection)):
+            return duration == otherDuration && direction == otherDirection
+        case let (.pulse(duration), .pulse(otherDuration)):
+            return duration == otherDuration
+        case (.none, .none):
+            return true
+        case let (.custom(animator), .custom(otherAnimator)):
+            return animator === otherAnimator
+        default:
+            return false
+        }
+    }
+
     @MainActor
     func makeAnimator() -> SkeletonAnimator? {
         switch self {

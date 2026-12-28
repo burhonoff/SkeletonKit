@@ -9,7 +9,8 @@ final class ViewStateStore {
     private struct Placeholder {
         weak var label: UILabel?
         let original: String?
-        let substitute: String
+        /// Read back from the label: a subclass may change the text in its setter.
+        let substitute: String?
     }
 
     private struct LeafRecord {
@@ -142,9 +143,9 @@ final class ViewStateStore {
     private func fillIfEmpty(_ label: UILabel, existing: Placeholder?) -> Placeholder? {
         if let existing, existing.label === label, label.text == existing.substitute { return existing }
         guard (label.text ?? "").isEmpty else { return nil }
-        let placeholder = Placeholder(label: label, original: label.text, substitute: substituteText(for: label))
-        label.text = placeholder.substitute
-        return placeholder
+        let original = label.text
+        label.text = substituteText(for: label)
+        return Placeholder(label: label, original: original, substitute: label.text)
     }
 
     private func substituteText(for label: UILabel) -> String {

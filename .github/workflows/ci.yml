@@ -39,9 +39,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Build the library in Swift 6 mode, warnings are errors
-        run: >
-          xcodebuild build -scheme SkeletonKit -destination 'generic/platform=iOS Simulator'
-          SWIFT_VERSION=6 SWIFT_TREAT_WARNINGS_AS_ERRORS=YES
+        # The compiler keeps some isolation warnings as warnings, so the log is checked as well.
+        run: |
+          set -o pipefail
+          xcodebuild build -scheme SkeletonKit -destination 'generic/platform=iOS Simulator' \
+            SWIFT_VERSION=6 SWIFT_TREAT_WARNINGS_AS_ERRORS=YES | tee build.log
+          if grep -E 'Sources/SkeletonKit/.*warning:' build.log; then exit 1; fi
       - name: Build the example
         run: >
           xcodebuild build -project Example/SkeletonKitExample.xcodeproj -scheme SkeletonKitExample

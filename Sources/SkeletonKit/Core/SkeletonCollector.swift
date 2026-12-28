@@ -15,7 +15,7 @@ struct SkeletonCollector {
     /// The root's own `isHidden` and `alpha` are not checked: it may be revealed later.
     func collect(in root: UIView) -> [Match] {
         guard !Self.isIgnored(root) else { return [] }
-        return visit(root, root: root, clip: nil)
+        return visit(root, root: root, clip: Clip())
     }
 
     static func isLeaf(_ view: UIView) -> Bool {
@@ -59,13 +59,31 @@ struct SkeletonCollector {
         (view.storedSkeletonOptions?.shape ?? .automatic) != .automatic
     }
 
-    private func visit(_ view: UIView, root: UIView, clip: CGRect?) -> [Match] {
+    /// What the clipping ancestors leave visible.
+    @MainActor
+    private struct Clip {
+        var rect: CGRect?
+        var rounded: [RoundedClip] = []
+
+        func adding(_ view: UIView, in root: UIView) -> Clip {
+            let frame = view.convert(view.bounds, to: root)
+            var result = self
+            let visible = rect.map(frame.intersection) ?? frame
+            result.rect = visible.isNull ? .zero : visible
+            if view.layer.cornerRadius > 0 {
+                result.rounded.append(RoundedClip(
+                    rect: frame, cornerRadius: view.layer.cornerRadius, corners: view.layer.maskedCorners
+                ))
+            }
+            return result
+        }
+    }
+
+    private func visit(_ view: UIView, root: UIView, clip: Clip) -> [Match] {
         if Self.isLeaf(view) {
             return [Match(view: view, leaf: makeLeaf(view, root: root, clip: clip))]
         }
-        let childClip = view !== root && view.clipsToBounds
-            ? intersect(clip, view.convert(view.bounds, to: root))
-            : clip
+        let childClip = view !== root && view.clipsToBounds ? clip.adding(view, in: root) : clip
         return Self.children(of: view)
             .filter(shouldVisit)
             .flatMap { visit($0, root: root, clip: childClip) }
@@ -100,9 +118,17 @@ struct SkeletonCollector {
             }
         case let collection as UICollectionView:
             return collectionContent(of: collection)
+        case let scrollView as UIScrollView:
+            return scrollView.subviews.filter { $0 !== scrollView.refreshControl && !isScrollIndicator($0) }
         default:
             return view.subviews
         }
+    }
+
+    /// UIKit has no public way to get the indicators, so they are told by the name of their class.
+    private static func isScrollIndicator(_ view: UIView) -> Bool {
+        let name = String(describing: type(of: view))
+        return name.hasPrefix("_UI") && name.hasSuffix("ScrollIndicator")
     }
 
     /// Decoration views (section backgrounds, list separators) are skipped. They are reusable views
@@ -138,20 +164,15 @@ struct SkeletonCollector {
         return color.resolvedColor(with: view.traitCollection).cgColor.alpha > 0
     }
 
-    private func intersect(_ clip: CGRect?, _ rect: CGRect) -> CGRect {
-        guard let clip else { return rect }
-        let result = clip.intersection(rect)
-        return result.isNull ? .zero : result
-    }
-
-    private func makeLeaf(_ view: UIView, root: UIView, clip: CGRect?) -> SkeletonLeaf {
+    private func makeLeaf(_ view: UIView, root: UIView, clip: Clip) -> SkeletonLeaf {
         let options = view.storedSkeletonOptions
         return SkeletonLeaf(
             frame: view.convert(contentRect(of: view), to: root),
             content: content(of: view, options: options),
             shape: options?.shape ?? .automatic,
             ownCornerRadius: view.layer.cornerRadius,
-            clip: clip
+            clip: clip.rect,
+            roundedClips: clip.rounded
         )
     }
 

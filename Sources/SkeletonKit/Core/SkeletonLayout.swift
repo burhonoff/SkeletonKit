@@ -1,4 +1,4 @@
-import CoreGraphics
+import QuartzCore
 
 /// Everything the layout needs to know about one leaf. Holds no reference to the view.
 struct SkeletonLeaf: Equatable {
@@ -15,6 +15,30 @@ struct SkeletonLeaf: Equatable {
     var ownCornerRadius: CGFloat = 0
     /// Visible area left by clipping ancestors, in root coordinates.
     var clip: CGRect?
+    /// Clipping ancestors with rounded corners, in root coordinates.
+    var roundedClips: [RoundedClip] = []
+}
+
+/// A clipping container with rounded corners.
+struct RoundedClip: Equatable {
+    var rect: CGRect
+    var cornerRadius: CGFloat
+    var corners: CACornerMask
+
+    /// Whether a rounded corner cuts something off `other`, which already lies inside `rect`.
+    func cuts(_ other: CGRect) -> Bool {
+        let radius = min(cornerRadius, min(rect.width, rect.height) / 2)
+        let left = other.minX - rect.minX, right = rect.maxX - other.maxX
+        let top = other.minY - rect.minY, bottom = rect.maxY - other.maxY
+        let distances: [(CACornerMask, CGFloat, CGFloat)] = [
+            (.layerMinXMinYCorner, left, top), (.layerMaxXMinYCorner, right, top),
+            (.layerMinXMaxYCorner, left, bottom), (.layerMaxXMaxYCorner, right, bottom)
+        ]
+        return distances.contains { corner, horizontal, vertical in
+            guard corners.contains(corner), horizontal < radius, vertical < radius else { return false }
+            return hypot(radius - horizontal, radius - vertical) > radius
+        }
+    }
 }
 
 struct TextMetrics: Equatable {
@@ -35,6 +59,8 @@ struct TextMetrics: Equatable {
 struct SkeletonFigure: Equatable {
     var rect: CGRect
     var cornerRadius: CGFloat
+    /// Rounded containers that cut the corners of this figure.
+    var clips: [RoundedClip] = []
 }
 
 /// Turns leaves into figures. Pure: the result depends only on the arguments.
@@ -58,7 +84,11 @@ struct SkeletonLayout {
             let visible = leaf.clip.map(rect.intersection) ?? rect
             guard !visible.isNull, visible.width > 0, visible.height > 0 else { return nil }
             let limit = min(visible.width, visible.height) / 2
-            return SkeletonFigure(rect: visible, cornerRadius: min(max(0, radius(for: leaf, rect: rect)), limit))
+            return SkeletonFigure(
+                rect: visible,
+                cornerRadius: min(max(0, radius(for: leaf, rect: rect)), limit),
+                clips: leaf.roundedClips.filter { $0.cuts(visible) }
+            )
         }
     }
 
