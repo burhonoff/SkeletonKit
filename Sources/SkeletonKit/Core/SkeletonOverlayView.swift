@@ -39,11 +39,7 @@ final class SkeletonOverlayView: UIView {
     func render(_ figures: [SkeletonFigure]) {
         let path = CGMutablePath()
         for figure in figures {
-            path.addRoundedRect(
-                in: figure.rect,
-                cornerWidth: figure.cornerRadius,
-                cornerHeight: figure.cornerRadius
-            )
+            path.addPath(Self.path(of: figure))
         }
         CATransaction.withoutImplicitAnimations {
             gradientLayer.frame = bounds
@@ -51,6 +47,25 @@ final class SkeletonOverlayView: UIView {
             maskLayer.path = path
         }
         updateLayerColors()
+    }
+
+    /// Before iOS 16 there is no path intersection, and rounded containers do not cut the blocks.
+    private static func path(of figure: SkeletonFigure) -> CGPath {
+        let path = CGPath(
+            roundedRect: figure.rect,
+            cornerWidth: figure.cornerRadius,
+            cornerHeight: figure.cornerRadius,
+            transform: nil
+        )
+        guard #available(iOS 16.0, *) else { return path }
+        return figure.clips.reduce(path) { path, clip in
+            let container = UIBezierPath(
+                roundedRect: clip.rect,
+                byRoundingCorners: UIRectCorner(rawValue: clip.corners.rawValue),
+                cornerRadii: CGSize(width: clip.cornerRadius, height: clip.cornerRadius)
+            )
+            return path.intersection(container.cgPath)
+        }
     }
 
     func setColors(base: UIColor, highlight: UIColor) {

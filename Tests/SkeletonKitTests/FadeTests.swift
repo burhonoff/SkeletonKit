@@ -10,6 +10,28 @@ final class FadeTests: SkeletonTestCase {
         RunLoop.main.run(until: Date().addingTimeInterval(time))
     }
 
+    /// Stops the clock of the layers: a machine that stalls must not run past the animation.
+    private func freezeClock() {
+        let layer = container.layer
+        let now = layer.convertTime(CACurrentMediaTime(), from: nil)
+        layer.speed = 0
+        layer.timeOffset = now
+        CATransaction.flush()
+    }
+
+    /// Commits the animations just added and moves the frozen clock to the middle of the fade.
+    private func advanceToMiddleOfFade() {
+        CATransaction.flush()
+        container.layer.timeOffset += SkeletonOverlayView.fadeDuration / 2
+        CATransaction.flush()
+    }
+
+    private func resumeClock() {
+        container.layer.speed = 1
+        container.layer.timeOffset = 0
+        CATransaction.flush()
+    }
+
     private func makeTable() -> UITableView {
         let table = UITableView(frame: CGRect(x: 0, y: 0, width: 300, height: 400))
         table.dataSource = source
@@ -57,14 +79,17 @@ final class FadeTests: SkeletonTestCase {
         let label = makeLabel("Text", frame: CGRect(x: 0, y: 0, width: 100, height: 20), in: container)
         label.showSkeleton()
         wait(0.4)
+        freezeClock()
         label.hideSkeleton()
-        wait(0.1)
+        advanceToMiddleOfFade()
         for layer in [label.layer, overlays(in: container).first?.layer] {
             let opacity = layer?.presentation()?.opacity ?? -1
             XCTAssertGreaterThan(opacity, 0)
             XCTAssertLessThan(opacity, 1)
         }
-        wait(0.5)
+        resumeClock()
+        let deadline = Date().addingTimeInterval(5)
+        while !overlays(in: container).isEmpty, Date() < deadline { wait(0.05) }
         XCTAssertTrue(overlays(in: container).isEmpty)
         XCTAssertEqual(label.layer.presentation()?.opacity, 1)
     }
@@ -95,11 +120,13 @@ final class FadeTests: SkeletonTestCase {
     func testLabelFadesInAndHideCancelsIt() {
         let label = makeLabel("Text", frame: CGRect(x: 0, y: 0, width: 100, height: 20), in: container)
         wait(0.1)
+        freezeClock()
         label.showSkeleton()
-        wait(0.1)
+        advanceToMiddleOfFade()
         let opacity = overlays(in: container).first?.layer.presentation()?.opacity ?? -1
         XCTAssertGreaterThan(opacity, 0)
         XCTAssertLessThan(opacity, 1)
+        resumeClock()
         label.hideSkeleton(animated: false)
         XCTAssertNil(label.layer.animation(forKey: SkeletonSession.fadeKey))
         XCTAssertEqual(label.alpha, 1)
