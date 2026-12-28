@@ -60,7 +60,7 @@ tableView.showSkeleton(sections: 3, header: DateHeader.self, cell: UserCell.self
 label.skeleton.lines = 2             // 0 (по умолчанию): по высоте и шрифту
 label.skeleton.lastLineWidth = 0.6   // доля ширины, 0...1
 avatar.skeleton.shape = .circle      // .automatic, .rect, .rounded(CGFloat), .circle
-badge.skeleton.isIgnored = true      // view и её subviews остаются видимыми
+badge.skeleton.isIgnored = true      // view и её subviews остаются видимыми и нажимаются
 ```
 
 Карточка одним блоком. Если задать форму контейнеру, он закроется целиком, а блоков для вложенных view не будет:
@@ -123,6 +123,7 @@ Skeleton.appearance.animation = .custom(BlinkAnimator())
 - В пустые `UILabel` на время показа подставляются неразрывные пробелы: иначе высота label равна нулю и строки накладываются друг на друга.
 - При скрытии возвращаются исходные значения. Если приложение само изменило `alpha`, `text`, `dataSource` или `delegate` во время показа, его значение сохраняется.
 - Если скелетон показан на одиночном label или картинке, overlay добавляется в её superview.
+- Overlay перехватывает касания. Исключение — view с `isIgnored`, кроме тех, что лежат в ячейках и заголовках секций.
 - Если у вложенной view есть свой скелетон, внешний её не трогает. Каждый скрывается отдельно.
 
 ## Ограничения

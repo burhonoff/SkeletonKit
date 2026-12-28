@@ -14,13 +14,13 @@ struct SkeletonCollector {
 
     /// The root's own `isHidden` and `alpha` are not checked: it may be revealed later.
     func collect(in root: UIView) -> [Match] {
-        guard !isIgnored(root) else { return [] }
+        guard !Self.isIgnored(root) else { return [] }
         return visit(root, root: root, clip: nil)
     }
 
     static func isLeaf(_ view: UIView) -> Bool {
         switch view {
-        case is UILabel, is UIImageView, is UIButton, is UITextField, is UITextView:
+        case _ where isContent(view):
             return true
         case is UIScrollView:
             // A list that has no cells yet is still a container.
@@ -33,7 +33,26 @@ struct SkeletonCollector {
         }
     }
 
+    /// Labels that give a leaf its size: the leaf itself, or the labels inside a container shown as
+    /// one block. If they are empty, a self-sizing container would collapse.
+    static func sizingLabels(of leaf: UIView) -> [UILabel] {
+        if let label = leaf as? UILabel { return [label] }
+        if isContent(leaf) || leaf is UIScrollView { return [] }
+        return children(of: leaf)
+            .filter { !($0 is SkeletonOverlayView) && !$0.isHidden && !$0.isSkeletonActive }
+            .flatMap(sizingLabels)
+    }
+
+    static func isIgnored(_ view: UIView) -> Bool {
+        view.storedSkeletonOptions?.isIgnored ?? false
+    }
+
     // MARK: - Private
+
+    /// Views that show content themselves; their subviews are an implementation detail.
+    private static func isContent(_ view: UIView) -> Bool {
+        view is UILabel || view is UIImageView || view is UIButton || view is UITextField || view is UITextView
+    }
 
     /// A shape set by the app makes one block of the whole view, whatever is inside it.
     private static func hasExplicitShape(_ view: UIView) -> Bool {
@@ -57,12 +76,8 @@ struct SkeletonCollector {
         !(view is SkeletonOverlayView)
             && !view.isHidden
             && effectiveAlpha(view) > 0
-            && !isIgnored(view)
+            && !Self.isIgnored(view)
             && !view.isSkeletonActive
-    }
-
-    private func isIgnored(_ view: UIView) -> Bool {
-        view.storedSkeletonOptions?.isIgnored ?? false
     }
 
     /// Skips service views of UIKit containers (separators, cell backgrounds, scroll indicators),

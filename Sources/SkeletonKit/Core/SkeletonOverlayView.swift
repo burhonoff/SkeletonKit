@@ -59,12 +59,14 @@ final class SkeletonOverlayView: UIView {
         updateLayerColors()
     }
 
-    func dismiss(animated: Bool) {
+    /// - Parameter completion: Called when the blocks are no longer visible.
+    func dismiss(animated: Bool, completion: @escaping () -> Void) {
         session = nil
         isUserInteractionEnabled = false
         isAccessibilityElement = false
         guard animated, window != nil else {
             removeFromSuperview()
+            completion()
             return
         }
         isDismissing = true
@@ -73,7 +75,10 @@ final class SkeletonOverlayView: UIView {
             delay: 0,
             options: .beginFromCurrentState,
             animations: { self.alpha = 0 },
-            completion: { _ in self.removeFromSuperview() }
+            completion: { _ in
+                self.removeFromSuperview()
+                completion()
+            }
         )
     }
 
@@ -111,6 +116,30 @@ final class SkeletonOverlayView: UIView {
     }
 
     // MARK: - Touches
+
+    /// Ignored views stay visible, so they keep receiving touches.
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        guard let hit = super.hitTest(point, with: event) else { return nil }
+        guard let target else { return hit }
+        return hitIgnoredView(in: target, at: convert(point, to: target), with: event) ?? hit
+    }
+
+    /// Cells and section headers are skipped: placeholders have no data to act on.
+    private func hitIgnoredView(in view: UIView, at point: CGPoint, with event: UIEvent?) -> UIView? {
+        let isListItem = view is UITableViewCell || view is UITableViewHeaderFooterView
+            || view is UICollectionReusableView
+        guard !isListItem, !(view is SkeletonOverlayView), !view.isHidden, view.alpha > 0,
+              view.isUserInteractionEnabled, view.point(inside: point, with: event) else { return nil }
+        // A view that contains the overlay would send the touch back here.
+        if SkeletonCollector.isIgnored(view), !isDescendant(of: view) {
+            return view.hitTest(point, with: event)
+        }
+        for subview in view.subviews.reversed() {
+            let point = view.convert(point, to: subview)
+            if let hit = hitIgnoredView(in: subview, at: point, with: event) { return hit }
+        }
+        return nil
+    }
 
     /// Stops recognizers of the covered view, such as a tap on a card or a table's pan.
     /// Recognizers further up, such as an outer scroll view or the back swipe, keep working.
