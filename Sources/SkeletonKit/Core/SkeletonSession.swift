@@ -13,7 +13,7 @@ final class SkeletonSession {
     private weak var root: UIView?
     private let state = ViewStateStore()
     private var appearance = Skeleton.appearance
-    private var animator: SkeletonAnimator?
+    private let animation: AnimationRunner
     private var listAdapter: ListAdapter?
     private var observations: [NSKeyValueObservation] = []
     private var isRefreshing = false
@@ -23,6 +23,7 @@ final class SkeletonSession {
     init(root: UIView) {
         self.root = root
         overlay = SkeletonOverlayView(target: root)
+        animation = AnimationRunner(layer: overlay.gradientLayer)
         overlay.session = self
         observations = observeVisibility(of: root) + observeScrolling(of: root)
     }
@@ -31,7 +32,14 @@ final class SkeletonSession {
     /// `hideSkeleton()` releases the session too, so an overlay that is fading out is left alone.
     deinit {
         let overlay = overlay
-        MainThread.run { Self.removeUnlessDismissing(overlay) }
+        let animation = animation
+        let state = state
+        MainThread.run {
+            animation.stop()
+            // Views moved out of the root outlive it and must not stay invisible.
+            state.restoreAll()
+            Self.removeUnlessDismissing(overlay)
+        }
     }
 
     private static func removeUnlessDismissing(_ overlay: SkeletonOverlayView) {
@@ -55,8 +63,7 @@ final class SkeletonSession {
         let previousAlpha = root?.alpha ?? 1
         appearance = Skeleton.appearance
         overlay.setColors(base: appearance.baseColor, highlight: appearance.highlightColor)
-        // An outer skeleton must release the views this one takes over.
-        refreshAncestors()
+        takeOverFromOuterSession()
         refresh()
         restartAnimation()
         guard isAppearing else { return }
@@ -78,9 +85,8 @@ final class SkeletonSession {
         listAdapter = nil
         if animated { fadeOut() }
         // Inside the root the transition already shows the blocks fading.
-        overlay.dismiss(animated: animated && !isInsideRoot)
-        if !animated { stopAnimation() }
-        refreshAncestors()
+        overlay.dismiss(animated: animated && !isInsideRoot) { [animation] in animation.stop() }
+        handBackToOuterSession()
         UIAccessibility.post(notification: .layoutChanged, argument: nil)
     }
 
@@ -117,8 +123,9 @@ final class SkeletonSession {
         let matches = SkeletonCollector(effectiveAlpha: state.effectiveAlpha).collect(in: view)
         // Hiding the view that contains the overlay would hide the overlay too.
         let views = matches.map(\.view).filter { $0 !== overlay.superview }
+        let labels = matches.flatMap { SkeletonCollector.sizingLabels(of: $0.view) }
         UIView.performWithoutAnimation {
-            if exclusively { state.hideOnly(views) } else { state.hide(views) }
+            if exclusively { state.hideOnly(views, filling: labels) } else { state.hide(views, filling: labels) }
         }
         return matches
     }
@@ -147,12 +154,30 @@ final class SkeletonSession {
         if list.contentOffset.y > top, list.contentOffset.y <= 0 { list.contentOffset.y = top }
     }
 
-    private func refreshAncestors() {
+    // MARK: - Nested skeletons
+
+    /// The closest skeleton around this one: only it can hold views inside this root.
+    private var outerSession: SkeletonSession? {
         var ancestor = root?.superview
         while let view = ancestor {
-            view.skeletonSession?.refresh()
+            if let session = view.skeletonSession { return session }
             ancestor = view.superview
         }
+        return nil
+    }
+
+    /// Only the views that change hands are touched at once. The outer skeleton recalculates its
+    /// blocks in the next layout pass, once for any number of inner skeletons.
+    private func takeOverFromOuterSession() {
+        guard let root, let outer = outerSession else { return }
+        UIView.performWithoutAnimation { outer.state.release(root) }
+        outer.overlay.setNeedsLayout()
+    }
+
+    private func handBackToOuterSession() {
+        guard let root, let outer = outerSession else { return }
+        outer.hideContent(of: root)
+        outer.overlay.setNeedsLayout()
     }
 
     /// An overlay beside a leaf root is not hidden together with it.
@@ -292,17 +317,10 @@ final class SkeletonSession {
     // MARK: - Animation
 
     func restartAnimation() {
-        stopAnimation()
-        guard let root, !Self.isReduceMotionEnabled() else { return }
-        animator = appearance.animation.makeAnimator()
-        animator?.start(
-            on: overlay.gradientLayer,
+        guard let root, !Self.isReduceMotionEnabled() else { return animation.stop() }
+        animation.start(
+            appearance.animation,
             isRightToLeft: root.effectiveUserInterfaceLayoutDirection == .rightToLeft
         )
-    }
-
-    private func stopAnimation() {
-        animator?.stop(on: overlay.gradientLayer)
-        animator = nil
     }
 }
