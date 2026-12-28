@@ -139,8 +139,14 @@ final class ViewStateStore {
         let spaceWidth = (space as NSString).size(withAttributes: [.font: label.font as Any]).width
         let count = spaceWidth > 0 ? Int((SkeletonLayout.defaultTextWidth / spaceWidth).rounded(.up)) : 1
         let line = String(repeating: space, count: max(1, count))
+        return Array(repeating: line, count: substituteLineCount(for: label)).joined(separator: "\n")
+    }
+
+    /// A huge `numberOfLines` means "no limit", like `0`, and reserves one line.
+    private func substituteLineCount(for label: UILabel) -> Int {
+        let limit = SkeletonLayout.maximumLineCount
         let requested = label.storedSkeletonOptions?.lines ?? 0
-        let lines = max(1, requested > 0 ? requested : label.numberOfLines)
-        return Array(repeating: line, count: lines).joined(separator: "\n")
+        if requested > 0 { return min(requested, limit) }
+        return label.numberOfLines > limit ? 1 : max(1, label.numberOfLines)
     }
 }

@@ -204,6 +204,25 @@ final class SkeletonSessionTests: SkeletonTestCase {
         XCTAssertGreaterThanOrEqual(labels[0].frame.width, 100)
     }
 
+    /// `Int.max` is a valid way to say "no limit".
+    func testUnlimitedLinesInEmptyLabelReserveOneLine() {
+        let root = makeRoot()
+        let label = makeLabel(nil, frame: .zero, in: root)
+        label.numberOfLines = .max
+        root.showSkeleton()
+        XCTAssertEqual(label.text?.contains("\n"), false)
+        root.hideSkeleton(animated: false)
+        XCTAssertNil(label.text)
+    }
+
+    func testHugeRequestedLineCountIsLimited() {
+        let root = makeRoot()
+        let label = makeLabel(nil, frame: .zero, in: root)
+        label.skeleton.lines = .max
+        root.showSkeleton()
+        XCTAssertFalse(maskBounds(of: root).isNull)
+    }
+
     func testMaskFollowsDynamicType() {
         guard #available(iOS 17.0, *) else { return }
         let root = makeRoot()
@@ -245,6 +264,26 @@ final class SkeletonSessionTests: SkeletonTestCase {
         XCTAssertEqual(try baseWhite(), 0)
         setStyle(.dark)
         XCTAssertEqual(try baseWhite(), 1)
+    }
+
+    // MARK: Threads
+
+    /// Changing a view off the main thread is a mistake of the app, but it must not crash here.
+    func testChangesFromBackgroundThreadDoNotCrash() {
+        let scrollView = UIScrollView(frame: CGRect(x: 0, y: 0, width: 300, height: 300))
+        container.addSubview(scrollView)
+        scrollView.showSkeleton()
+        let observed = UncheckedView(view: scrollView)
+        let done = expectation(description: "Observers called off the main thread")
+        DispatchQueue.global().async {
+            for key in ["hidden", "contentOffset", "contentSize"] {
+                observed.view.willChangeValue(forKey: key)
+                observed.view.didChangeValue(forKey: key)
+            }
+            done.fulfill()
+        }
+        wait(for: [done], timeout: 5)
+        XCTAssertTrue(scrollView.isSkeletonActive)
     }
 
     // MARK: Animation
@@ -325,4 +364,9 @@ final class SkeletonSessionTests: SkeletonTestCase {
         XCTAssertNil(weakLabel)
         XCTAssertTrue(overlays(in: parent).isEmpty)
     }
+}
+
+/// Lets a test touch a view off the main thread on purpose.
+private struct UncheckedView: @unchecked Sendable {
+    nonisolated(unsafe) let view: NSObject
 }

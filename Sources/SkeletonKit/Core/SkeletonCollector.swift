@@ -84,11 +84,26 @@ struct SkeletonCollector {
                 return subview.subviews.filter { isTableContent($0, of: table) }
             }
         case let collection as UICollectionView:
-            return collection.subviews.filter {
-                $0 is UICollectionReusableView || ($0 === collection.backgroundView && hasContent($0))
-            }
+            return collectionContent(of: collection)
         default:
             return view.subviews
+        }
+    }
+
+    /// Decoration views (section backgrounds, list separators) are skipped. They are reusable views
+    /// just like headers, and only the layout attributes tell the two apart.
+    private static func collectionContent(of collection: UICollectionView) -> [UIView] {
+        let content = collection.subviews.flatMap { subview -> [UIView] in
+            if subview is UICollectionViewCell { return [subview] }
+            if subview === collection.backgroundView { return hasContent(subview) ? [subview] : [] }
+            // UIKit puts the cells of a horizontally scrolling section into a nested scroll view.
+            return subview is UIScrollView ? subview.subviews.filter { $0 is UICollectionViewCell } : []
+        }
+        let attributes = collection.collectionViewLayout.layoutAttributesForElements(in: collection.bounds) ?? []
+        return content + attributes.compactMap { element in
+            guard element.representedElementCategory == .supplementaryView,
+                  let kind = element.representedElementKind else { return nil }
+            return collection.supplementaryView(forElementKind: kind, at: element.indexPath)
         }
     }
 
